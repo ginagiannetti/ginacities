@@ -280,6 +280,18 @@
   resize: vertical;
 }
 
+.guestbook-reply {
+  margin-top: 15px;
+  margin-left: 20px;
+  padding: 15px;
+  background-color: #eee9f8;
+  border-left: 3px solid #a29ac8;
+}
+
+.guestbook-reply p {
+  margin-bottom: 0;
+}
+
 #guestbook-status:empty {
   display: none;
 }
@@ -397,6 +409,7 @@
   const pageSize = 20;
   let visibleCount = 0;
   let guestbookEntries = [];
+  let guestbookReplies = [];
 
   
   function renderEntry(entry) {
@@ -435,6 +448,36 @@
     message.textContent = entry.message;
 
     entryElement.appendChild(message);
+    const reply = guestbookReplies.find(
+      reply => reply.parentId === entry.id
+    );
+
+    if (reply) {
+      const replyElement = document.createElement("div");
+      replyElement.className = "guestbook-reply";
+
+      const replyDate = document.createElement("div");
+      replyDate.className = "guestbook-date";
+      replyDate.textContent = new Date(
+        reply.createdAt
+      ).toLocaleDateString("en-GB", {
+        day: "numeric",
+        month: "long",
+        year: "numeric"
+      });
+
+      const replyName = document.createElement("strong");
+      replyName.textContent = `${reply.name}`;
+
+      const replyMessage = document.createElement("p");
+      replyMessage.textContent = reply.message;
+
+      replyElement.appendChild(replyDate);
+      replyElement.appendChild(replyName);
+      replyElement.appendChild(replyMessage);
+
+      entryElement.appendChild(replyElement);
+    }
     guestbookContainer.appendChild(entryElement);
   }
 
@@ -467,7 +510,15 @@
         throw new Error(`HTTP error: ${response.status} - ${errorBody}`);
       }
 
-      guestbookEntries = await response.json();
+      const entries = await response.json();
+
+      guestbookEntries = entries.filter(
+        entry => !entry.parentId
+      );
+
+      guestbookReplies = entries.filter(
+        entry => entry.parentId && entry.isAdminReply
+      );
 
       console.log("Guestbook entries:", guestbookEntries);
 
