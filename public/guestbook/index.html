@@ -292,6 +292,11 @@
   margin-bottom: 0;
 }
 
+.guestbook-entry:target {
+  outline: 2px solid #a29ac8;
+  scroll-margin-top: 20px;
+}
+
 #guestbook-status:empty {
   display: none;
 }
@@ -415,6 +420,7 @@
   function renderEntry(entry) {
     const entryElement = document.createElement("div");
     entryElement.className = "guestbook-entry";
+    entryElement.id = entry.id;
 
     const date = document.createElement("div");
     date.className = "guestbook-date";
@@ -526,6 +532,22 @@
       visibleCount = 0;
 
       loadMoreEntries();
+
+      const targetId = window.location.hash.slice(1);
+
+      if (targetId) {
+        const targetIndex = guestbookEntries.findIndex(
+          entry => entry.id === targetId
+        );
+
+        while (targetIndex >= visibleCount) {
+          loadMoreEntries();
+        }
+
+        document.getElementById(targetId)?.scrollIntoView({
+          behavior: "smooth"
+        });
+      }
 
     } catch (error) {
       console.error("Error loading guestbook:", error);
