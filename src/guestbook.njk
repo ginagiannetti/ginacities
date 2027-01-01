@@ -15,6 +15,50 @@ title: GinaCities — Guestbook
   border: none;
   display: block;
 }
+
+.guestbook-entry {
+  padding: 15px;
+  margin: 15px 0;
+  border: 1px solid #ccc;
+}
+
+.guestbook-date {
+  font-size: 14px;
+  opacity: 0.7;
+}
+
+.guestbook-entry p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.form-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-bottom: 15px;
+}
+
+.form-field input,
+.form-field textarea {
+  font-family: inherit;
+  font-size: inherit;
+  padding: 8px;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.form-field textarea {
+  resize: vertical;
+}
+
+#guestbook-status:empty {
+  display: none;
+}
+
+#load-more[hidden] {
+  display: none !important;
+}
  </style>
 
 <section class="window">
@@ -28,7 +72,6 @@ title: GinaCities — Guestbook
     <div class="guestbook-note">You can also post a message on <a href="https://neocities.org/site/ginacities" target="_blank">my neocities profile</a></div>
     <div class="guestbook-note">Let me know what you think of my page! If you've tried my games, watched any videos or any cool games you've played that you think I might like, whatever you fancy, just be nice. <img src="/assets/icons/heart.png" alt="heart"></div>
     {# <iframe class="guestbook" src="https://users3.smartgb.com/g/g.php?a=s&i=g36-41014-af" title="GinaCities Guestbook" loading="lazy"></iframe> #}
-    <header>Gina's Guestbook</header>
     <section class="window">
     <div class="titlebar">
       <img src="/assets/icons/casette.png" alt="casette">
@@ -37,32 +80,187 @@ title: GinaCities — Guestbook
     </div>
     <div class="content">
       <div class="card">
-        form
+        <form id="guestbook-form">
+        <div class="form-field">
+          <label for="name">Name *</label>
+          <input type="text" id="name" name="name" maxlength="50" required>
+        </div>
+
+        <div class="form-field">
+          <label for="website">Website</label>
+          <input type="url" id="website" name="website" placeholder="https://">
+        </div>
+
+        <div class="form-field">
+          <label for="email">Email (not displayed publicly - only used to tell you if I reply!xx )</label>
+          <input type="email" id="email" name="email">
+        </div>
+
+        <div class="form-field">
+          <label for="message">Message *</label>
+          <textarea id="message" name="message" rows="5" maxlength="2000" required></textarea>
+        </div>
+
+        <button class="pill" type="submit">Sign guestbook</button>
+
+        <p id="guestbook-status" role="status"></p>
+      </form>
       
       </div>
     </div>
   </section>
 
   <div id="guestbook-container"></div>
+  <button id="load-more" class="pill" hidden>Load more</button>
     </div>
   </div>
 </section>
 
-<script>
 
-    async function loadGuestbook(){
-    try{
-      const response = await fetch('https://22xcto36m3firhfmgcwvoucefy0vzntn.lambda-url.eu-west-2.on.aws/');
+<script>
+  {# variables #}
+  const apiUrl = "https://eqiarodk4dxmh3hirqi52ni4540vblej.lambda-url.eu-west-2.on.aws/";
+
+  const guestbookContainer = document.getElementById("guestbook-container");
+  const loadMoreButton = document.getElementById("load-more");
+
+  const pageSize = 20;
+  let visibleCount = 0;
+  let guestbookEntries = [];
+
+  {# render an individual guestbook entry #}
+  function renderEntry(entry) {
+    const entryElement = document.createElement("div");
+    entryElement.className = "guestbook-entry";
+
+    const date = document.createElement("div");
+    date.className = "guestbook-date";
+    date.textContent = new Date(entry.createdAt).toLocaleDateString("en-GB", {
+      day: "numeric",
+      month: "long",
+      year: "numeric"
+    });
+
+    entryElement.appendChild(date);
+
+    const name = document.createElement("strong");
+    name.textContent = entry.name;
+    entryElement.appendChild(name);
+
+    if (entry.website && /^https?:\/\//i.test(entry.website)) {
+      const website = document.createElement("div");
+      website.className = "guestbook-website";
+
+      const link = document.createElement("a");
+      link.href = entry.website;
+      link.textContent = entry.website;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+
+      website.appendChild(link);
+      entryElement.appendChild(website);
+    }
+
+    const message = document.createElement("p");
+    message.textContent = entry.message;
+
+    entryElement.appendChild(message);
+    guestbookContainer.appendChild(entryElement);
+  }
+
+  {# load the next batch of entries #}
+  function loadMoreEntries() {
+    const nextEntries = guestbookEntries.slice(
+      visibleCount,
+      visibleCount + pageSize
+    );
+
+    nextEntries.forEach(entry => {
+      renderEntry(entry);
+    });
+
+    visibleCount += nextEntries.length;
+
+    loadMoreButton.hidden =
+      visibleCount >= guestbookEntries.length;
+  }
+
+  loadMoreButton.addEventListener("click", loadMoreEntries);
+
+  {# fetch guestbook entries from AWS #}
+  async function loadGuestbook() {
+    try {
+      const response = await fetch(apiUrl);
+
+      if (!response.ok) {
+        const errorBody = await response.text();
+        throw new Error(`HTTP error: ${response.status} - ${errorBody}`);
+      }
+
+      guestbookEntries = await response.json();
+
+      console.log("Guestbook entries:", guestbookEntries);
+
+      guestbookContainer.innerHTML = "";
+      visibleCount = 0;
+
+      loadMoreEntries();
+
+    } catch (error) {
+      console.error("Error loading guestbook:", error);
+      guestbookContainer.textContent = "Unable to load guestbook entries.";
+      loadMoreButton.hidden = true;
+    }
+  }
+
+  loadGuestbook();
+
+  {# form logic #}
+  const form = document.getElementById("guestbook-form");
+  const status = document.getElementById("guestbook-status");
+  const submitButton = form.querySelector('button[type="submit"]');
+
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+
+    const formData = new FormData(form);
+
+    const entry = {
+      name: formData.get("name").trim(),
+      website: formData.get("website").trim(),
+      email: formData.get("email").trim(),
+      message: formData.get("message").trim()
+    };
+
+    if (!entry.name || !entry.message) {
+      status.textContent = "Please enter your name and a message.";
+      return;
+    }
+
+    submitButton.disabled = true;
+    status.textContent = "Sending your message...";
+
+    try {
+      const response = await fetch(apiUrl, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify(entry)
+      });
+
       if (!response.ok) {
         throw new Error(`HTTP error: ${response.status}`);
       }
-      const guestbook = await response.json();
-      const guestbookContainer = document.getElementById("guestbook-container")
-      guestbook.forEach((entry)=>{
-        
-      })
-      }
-      }
 
-      loadGuestbook()
+      form.reset();
+      status.textContent = "Thank you for signing my guestbook! xx";
+
+    } catch (error) {
+      console.error("Error submitting guestbook entry:", error);
+      status.textContent = "Something went wrong. Please try again.";
+    } finally {
+      submitButton.disabled = false;
+    }
+  });
 </script>
